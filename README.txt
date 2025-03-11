@@ -1,0 +1,1 @@
+Code and files of TKPlate 2.0 as delivered with report 5 Please pull/download the whole repository including the empty folders. Paths in the code point to those folders, but you are free to change that afterwards on your local computer.
