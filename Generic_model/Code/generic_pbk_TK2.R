@@ -53,8 +53,9 @@ species<- c(
 
 substances<-c(
               # 'pfos'
-              'anagyrine'
-              )
+              #'anagyrine'
+              #
+  )
 
 exposure<-c(
             'oral'

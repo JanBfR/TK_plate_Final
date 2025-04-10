@@ -43,18 +43,19 @@ library("ggplot2")
 # feel free to add additional scenarios in the .csv file, if data is available
 
 species<- c(
-            # 'cattle_dairy'
+            'cattle_dairy'
             # 'goat'
             # 'sheep_dairy'
-            'cattle_beef'
-            # 'swine'
+            #'cattle_beef'
+            #'swine'
             # 'broiler'
             # 'laying_hen'
             )
 
 substances<-c(
               # 'pfos'
-              'anagyrine'
+              #'anagyrine'
+              'TCDD'
               )
 
 exposure<-c(
@@ -65,8 +66,9 @@ exposure<-c(
 # Dose 
 dose <- c(
         # 0.098,
-        0.02
+        #0.02
         # 0.0221
+        0.02830
   )
 
 
@@ -422,7 +424,7 @@ for (k in 1:nrow(scenario)) {
     C_other             = AOTHER/VOTHER ;
     CV_other            = C_other/PC_other*BP ;
     
-    product             = Qproduct*C_other*fup ;
+    product             = Qproduct*C_other;#*fup ;
     Vproduct            = Qproduct*time.step  # volume per time step
     C_product           = APRODUCT/Vproduct ;
     product_ex          = C_product*Qproduct ;
@@ -493,7 +495,7 @@ for (k in 1:nrow(scenario)) {
     d/dt(AKIDNEY)     = QKIDNEY*(CA-CV_kidney) - urine + urine_resorp;
     d/dt(AURINE)      = urine - ur_ex - urine_resorp  ;
     d/dt(AURINEex)    = ur_ex  ; # For mass balance
-    d/dt(AOTHER)      = QOTHER*(CA-CV_other) - product ; # mammary gland / ovary
+    d/dt(AOTHER)      = QOTHER*(CA-CV_other) - product; # mammary gland / ovary
     d/dt(APRODUCT)    = product - product_ex ; # milk/egg  #product_ex: constant excretion of milk or egg
     d/dt(APRODUCTex)  = product_ex ; # For mass balance
     d/dt(ABLOOD)      = QCARD*(CV-CA) - cl_sys;
@@ -516,12 +518,14 @@ for (k in 1:nrow(scenario)) {
 #######################################
 #######################################
 #### Plot and save data
-selected<-"CV_plasma"  # select what to save/plot, see also:  names(pbk_results[[j]])
+selected<-"C_product"  # select what to save/plot, see also:  names(pbk_results[[j]])
 ####
 
 plot_list <- vector(mode='list', length=length(pbk_results))
 
 # Plot each scenario with the selected variable on the y-axis
+measurement_results <- read.xlsx(xlsxFile = "..\\Data\\TCDD_measurements.xlsx")
+
 
 for(j in seq_along(pbk_results)){
   
@@ -553,12 +557,20 @@ for(j in seq_along(pbk_results)){
     # geom_line(data = plot_data, aes(x=time/24, y=P2.5), linetype = "dashed")+
     geom_line(data = plot_data, aes(x=time/24, y=P50), color = "green", size = 1.2)+
     # geom_line(data = plot_data, aes(x=time/24, y=P97.5), linetype = "dashed") +
-    labs(y = selected,
+    labs(y = "Conc. in milk [ng/kg]",
          x = "Time (d)")  +
     theme(axis.text = element_text(size=22),
           axis.title = element_text(size=24))  +
-    ggtitle(name_scenario)
+    ggtitle("TCDD, 17 ng/d") +
+    scale_y_log10()
   
+  sheet_names <- getSheetNames("..\\Data\\TCDD_measurements.xlsx")
+  for (j in sheet_names){
+    measurement_results <- read.xlsx(xlsxFile = "..\\Data\\TCDD_measurements.xlsx", sheet = j)
+    measurement_results <- measurement_results[measurement_results$Day < 175, ]
+    plot_res <- plot_res + geom_point(data = measurement_results, aes(x=Day, y=Conc_milk), color = "red", size = 3)
+  }
+  #plot_res <- scale_y_log10()
   print(plot_res)
   # 
   # Save if desired 
