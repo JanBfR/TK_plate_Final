@@ -43,11 +43,11 @@ library("ggplot2")
 # feel free to add additional scenarios in the .csv file, if data is available
 
 species<- c(
-            'cattle_dairy'
+            #'cattle_dairy'
             # 'goat'
             # 'sheep_dairy'
             #'cattle_beef'
-            #'swine'
+            'swine'
             # 'broiler'
             # 'laying_hen'
             )
@@ -68,7 +68,8 @@ dose <- c(
         # 0.098,
         #0.02
         # 0.0221
-        0.02830
+        #0.02830
+        1
   )
 
 
@@ -518,7 +519,7 @@ for (k in 1:nrow(scenario)) {
 #######################################
 #######################################
 #### Plot and save data
-selected<-"C_product"  # select what to save/plot, see also:  names(pbk_results[[j]])
+selected<-"C_liver"  # select what to save/plot, see also:  names(pbk_results[[j]])
 ####
 
 plot_list <- vector(mode='list', length=length(pbk_results))
@@ -561,15 +562,7 @@ for(j in seq_along(pbk_results)){
          x = "Time (d)")  +
     theme(axis.text = element_text(size=22),
           axis.title = element_text(size=24))  +
-    ggtitle("TCDD, 17 ng/d") +
-    scale_y_log10()
-  
-  sheet_names <- getSheetNames("..\\Data\\TCDD_measurements.xlsx")
-  for (j in sheet_names){
-    measurement_results <- read.xlsx(xlsxFile = "..\\Data\\TCDD_measurements.xlsx", sheet = j)
-    measurement_results <- measurement_results[measurement_results$Day < 175, ]
-    plot_res <- plot_res + geom_point(data = measurement_results, aes(x=Day, y=Conc_milk), color = "red", size = 3)
-  }
+    ggtitle("TCDD, 17 ng/d")
   #plot_res <- scale_y_log10()
   print(plot_res)
   # 
