@@ -467,7 +467,7 @@ for (k in 1:nrow(scenario)) {
       ## Metabolism == 0 ->  cl_liver L/h
       ## Metabolism == 1 -> Michaelis-menten kinetics
       if (Metabolism == 0){
-        met = cl_liver*C_liver*fup
+        met = cl_liver*ALIVER#C_liver*fup
       } else {
         met = Vmax*MW/60*C_liver*fup/(Km*MW+C_liver*fup) # Michaelis menten
         # [C_liver] = mass/L
@@ -529,17 +529,16 @@ for (k in 1:nrow(scenario)) {
 #######################################
 #######################################
 #### Plot and save data
-selected<-"C_liver"  # select what to save/plot, see also:  names(pbk_results[[j]])
+
 ####
 
 plot_list <- vector(mode='list', length=length(pbk_results))
 
 # Plot each scenario with the selected variable on the y-axis
-measurement_results <- read.xlsx(xlsxFile = "..\\Data\\TCDD_measurements.xlsx")
 
 
 for(j in seq_along(pbk_results)){
-  
+  selected<-"C_liver"  # select what to save/plot, see also:  names(pbk_results[[j]])
   name_scenario <- paste0(scenario$Species[j],"_",scenario$Substance[j],"_",scenario$Exposure[j],"_",scenario$Dose[j],"_",selected)
   
   # Save median and quantiles of selected variable in .csv 
@@ -568,12 +567,52 @@ for(j in seq_along(pbk_results)){
     # geom_line(data = plot_data, aes(x=time/24, y=P2.5), linetype = "dashed")+
     geom_line(data = plot_data, aes(x=time/24, y=P50), color = "green", size = 1.2)+
     # geom_line(data = plot_data, aes(x=time/24, y=P97.5), linetype = "dashed") +
-    labs(y = "Conc. in milk [ng/kg]",
+    labs(y = "Conc. in liver [ng/kg]",
          x = "Time (d)")  +
     theme(axis.text = element_text(size=22),
           axis.title = element_text(size=24))  +
-    ggtitle("TCDD, 17 ng/d")
+    geom_point(aes(x = 161, y = 0.19*0.1), color = "red", size = 4) +
+    ggtitle("TCDD, DG 1")
   print(plot_res)
+  
+  selected<-"C_adipose"  # select what to save/plot, see also:  names(pbk_results[[j]])
+  name_scenario <- paste0(scenario$Species[j],"_",scenario$Substance[j],"_",scenario$Exposure[j],"_",scenario$Dose[j],"_",selected)
+  
+  # Save median and quantiles of selected variable in .csv 
+  tab = pbk_results[[j]] %>%
+    dplyr::select(c(time, selected)) %>% 
+    dplyr::rename("variable" = selected) %>%
+    dplyr::group_by(time) %>% 
+    dplyr::summarise(P2.5  = round(quantile(variable, probs = 0.025),4),
+                     P50   = round(quantile(variable, probs = 0.5),4),
+                     P97.5 = round(quantile(variable, probs = 0.975),4)) %>%
+    dplyr::ungroup()
+  
+  # Saving if necessary
+  # write.csv(tab,paste0("..\\Results\\",scenario$Species[j],"\\",name_scenario,".csv",sep=","),row.names = FALSE)
+  
+  # 
+  ########## Comment this section out if want to save time
+  #### Plot selected variable over time
+  print("Plotting...")
+  
+  plot_data <- tab
+  
+  plot_res <-  
+    ggplot()+
+    theme_classic() +
+    # geom_line(data = plot_data, aes(x=time/24, y=P2.5), linetype = "dashed")+
+    geom_line(data = plot_data, aes(x=time/24, y=P50), color = "green", size = 1.2)+
+    # geom_line(data = plot_data, aes(x=time/24, y=P97.5), linetype = "dashed") +
+    labs(y = "Conc. in adipose [ng/kg]",
+         x = "Time (d)")  +
+    theme(axis.text = element_text(size=22),
+          axis.title = element_text(size=24))  +
+    geom_point(aes(x = 91, y = 1.36*0.93), color = "red", size = 4) +
+    geom_point(aes(x = 126, y = 0.56*0.56), color = "red", size = 4) +
+    ggtitle("TCDD, DG 1")
+  print(plot_res)
+  
   # 
   # Save if desired 
   # saveRDS(plot_data, paste0("..\\Figures\\",scenario$Species[j],"\\",name_scenario,".rds"))
