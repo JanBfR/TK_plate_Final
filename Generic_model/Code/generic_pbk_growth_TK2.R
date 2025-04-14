@@ -69,7 +69,7 @@ dose <- c(
         #0.02
         # 0.0221
         #0.02830
-        1
+        0.2424
   )
 
 
@@ -357,11 +357,21 @@ for (k in 1:nrow(scenario)) {
       et(seq(from = time.start, to = time.end, by = time.step))
   } else { #oral
     ev <- eventTable(amount.units = amount.units, time.units = time.units) %>%
-      et(dose = scenario$Dose[k]*mean(params.all[,"BW_init"])*params.all[,"FA"], cmt = "ALUMEN", nbr.doses = nbr.doses, dosing.interval = interval) %>%
+      #et(dose = scenario$Dose[k]*mean(params.all[,"BW_init"])*params.all[,"FA"], cmt = "ALUMEN", nbr.doses = nbr.doses, dosing.interval = interval) %>%
       # Default dosing compartment in rxode is the by default the first listed compartment
+      
       et(seq(from = time.start, to = time.end, by = time.step))
-  } 
-  
+    phase_length = c(14,14,21,14,14)
+    doses = c(0.128, 0.164, 0.246, 0.310, 0.364)
+    current_time = 13
+    for (i in 1:5){
+      for (j in 1:phase_length[i]){
+        current_time <- current_time + 1
+        ev <- ev %>%
+         et(time = current_time*24, dose = doses[i]*params.all[,"FA"], cmt = "ALUMEN")
+      }
+    }
+  }
   
   #### Model code
   PBK <- RxODE({ 
@@ -482,7 +492,7 @@ for (k in 1:nrow(scenario)) {
     bile               = Qbile*CV_liver # [Qbile] = L/h, [CV_liver] = mass/L -> [bile] = mass/h
 
     # ODEs
-    d/dt(ALUMEN)      = - KA * ALUMEN + bile   ;
+    d/dt(ALUMEN)      = - KA * ALUMEN + bile  ;
     d/dt(ABSORB)      = KA * ALUMEN - bile     ; # For mass balance
     d/dt(AGUT)        = QGUT * (CA - CV_gut) + KA * ALUMEN;
     d/dt(ALIVER)      = QLIVER*(CA-CV_liver) + QGUT*(CV_gut-CV_liver) - met - bile;
@@ -563,7 +573,6 @@ for(j in seq_along(pbk_results)){
     theme(axis.text = element_text(size=22),
           axis.title = element_text(size=24))  +
     ggtitle("TCDD, 17 ng/d")
-  #plot_res <- scale_y_log10()
   print(plot_res)
   # 
   # Save if desired 
