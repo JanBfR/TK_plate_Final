@@ -362,7 +362,7 @@ for (k in 1:nrow(scenario)) {
       
       et(seq(from = time.start, to = time.end, by = time.step))
     phase_length = c(14,14,21,14,14)
-    doses = c(1.874, 2.409, 3.613, 4.550, 5.353)
+    doses = c(1.874, 2.409, 3.613, 4.550, 5.353)*params.all[,"FA"]
     current_time = 13
     for (i in 1:5){
       for (j in 1:phase_length[i]){
@@ -572,7 +572,7 @@ for(j in seq_along(pbk_results)){
     theme(axis.text = element_text(size=22),
           axis.title = element_text(size=24))  +
     geom_point(aes(x = 161, y = 2.62*0.1), color = "red", size = 4) +
-    ggtitle("TCDD, DG 1")
+    ggtitle("TCDD, DG 10")
   print(plot_res)
   
   selected<-"C_adipose"  # select what to save/plot, see also:  names(pbk_results[[j]])
@@ -611,7 +611,7 @@ for(j in seq_along(pbk_results)){
     geom_point(aes(x = 91, y = 8.01*0.93), color = "red", size = 4) +
     geom_point(aes(x = 126, y = 1.55*0.93), color = "red", size = 4) +
     geom_point(aes(x = 161, y = 0.64 *0.93), color = "red", size = 4) +
-    ggtitle("TCDD, DG 1")
+    ggtitle("TCDD, DG 10")
   print(plot_res)
   
   # 
