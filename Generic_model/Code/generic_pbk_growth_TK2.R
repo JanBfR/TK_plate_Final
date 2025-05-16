@@ -613,6 +613,7 @@ for(j in seq_along(pbk_results)){
     geom_point(aes(x = 161, y = 0.64 *0.93), color = "red", size = 4) +
     ggtitle("TCDD, DG 10")
   print(plot_res)
+  print(sapply(plot_data, max, na.rm = TRUE))
   
   # 
   # Save if desired 
