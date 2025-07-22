@@ -233,7 +233,7 @@ for (k in 1:nrow(scenario)) {
   ####  Input into PBK
   #### Physiological parameters are divided by adult population BW and then rescaled by growth inside the model
   
-  params.all <- cbind(FA = FA ,                    # fractional absorption from gut
+  params.all <- data.frame(FA = FA ,                    # fractional absorption from gut
                       KA = KA ,                    # absorption rate from lumen into portal vein (h-1)
                       BP = BP ,                    # blood:plasma ratio
                       fup = fup ,                  # fraction unbound in plasma
@@ -283,7 +283,7 @@ for (k in 1:nrow(scenario)) {
                       Metabolism = Metabolism,     # 
                       Total_clearance = Total_clearance,
                       Bile_flow = Bile_flow,
-                      Species = Species,
+                      # Species = Species, # Throws error
                       MW = MW,
                       AGE = AGE,                   # h
                       kU = kU,                     # Growth curve parameter
@@ -339,41 +339,19 @@ for (k in 1:nrow(scenario)) {
     #### GROWTH
     # Growth curve (time needs to be in days for the growth curve to work)
     BW_growth =  A*(1+((W0/A)^(1-d) - 1)*exp(-kU*(time/24 + AGE/24 )/(d^(d/(1-d)))))^(1/(1-d))
-    # Dairy animals 
-    if(Species == 'cattle_dairy'){
-      t1 = 2*365*24 # first lactation starting at 2 years of age
-      
-      n_lactations <- max(0,ceiling((t-t1)/(365*24))) # number of lactations
-      
-      if (n_lactations == 0){
-        adipose_weight_growth <- BW_growth
-      } else if (n_lactations > 0){
-        BW_at_first_lactation <- A*(1+((W0/A)^(1-d) - 1)*exp(-kU*(t1/24 + AGE/24 )/(d^(d/(1-d)))))^(1/(1-d))
-        adipose_function <- function(x)# 
-        adipose_weight_growth <- functio#n(x = BW_at_first_lactation, k=n_lactations) { for(i in seq(k)) x <- x - 0.25*time+0.00076*time^2; return(x) }
-      }
-      
-    }
-    
-    
+
     
     # SCALE BY DYNAMIC BW:
     # Proportionally rescale with growth
     
     
-    QCARD_growth  = fQCARD_init*BW_growth           
+    QCARD         = fQCARD_init*BW_growth           
     QGUT          = fQGUT_init*BW_growth 
     VGUT          = fVGUT_init*BW_growth                           
     QLIVER        = fQLIVER_init*BW_growth          
     VLIVER        = fVLIVER_init*BW_growth                       
     QADIPOSE      = fQADIPOSE_init*BW_growth
-    # Special case dairy animals energy balance
-    if (Species == c('cattle_dairy')){
-      VADIPOSE      = fVADIPOSE_init*adipose_weight_growth
-    } else {
-      VADIPOSE      = fVADIPOSE_init*BW_growth
-    }
-    
+    VADIPOSE      = fVADIPOSE_init*BW_growth
     QBONE         = fQBONE_init*BW_growth              
     VBONE         = fVBONE_init*BW_growth                     
     QBRAIN        = fQBRAIN_init*BW_growth             
