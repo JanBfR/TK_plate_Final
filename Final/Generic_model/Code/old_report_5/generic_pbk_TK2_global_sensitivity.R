@@ -2,6 +2,7 @@
 rm(list = ls()) # Clear workspace
 #===================================================================
 # Generic model for TK Plate 2.0
+# Global sensitivity analysis for a number of parameters
 # Leonie S. Lautz, David Inauen
 #
 # Important: Compartment 'Other' is mammary glands (mammals) or ovaries (birds)
@@ -33,7 +34,7 @@ library("rxode2")
 library("openxlsx")
 library("tidyr")
 library("ggplot2")
-
+library("sensitivity") # For sensitivity analysis
 
 #### For users: Change following inputs to simulate different scenarios
 # Inputs are species, substance, exposure, dose
@@ -61,10 +62,11 @@ exposure<-c(
             # 'iv'
             )
 
-# Dose: 
+# Dose (per kg)
 dose <- c(
-        # 9.09,
+        # 0.098,
         0.02
+        # 0.0221
   )
 
 
@@ -72,7 +74,7 @@ dose <- c(
 ####
 # Simulation parameters===============
 time.units  <- "h"
-time.step   <- 0.5            # time step
+time.step   <- 2            # time step
 ####
 
 # Inputs=====
@@ -111,7 +113,7 @@ scenario <- subset(scenario, subset = (Species %in% species & Substance %in% sub
                   'Kresorp',
                   'Metabolism',
                   'Clearance',
-                  'Inflammation' # not implemented yet
+                  'Inflammation'
                 ))
 
 # Preallocate results
@@ -135,17 +137,16 @@ for (k in 1:nrow(scenario)) {
   
   #### Physico-chemical parameters
   FA                  <- scenario$FA[k]                  #fractional absorption from gut
-  KA                  <- scenario$KA[k]                   #absorption rate constant from lumen into portal vein (h-1)
+  KA                  <- scenario$KA[k]                   #absorption rate constant from lumen into gut (h-1)
   BP                  <- scenario$BP[k]             # blood plasma ratio default is 1
   fup                 <- scenario$fup[k]               #default unbound plasma concentration is 1, this value is from qivivetool.wur.nl
   Kresorp             <- scenario$Kresorp[k]              #L/h re-absorption from urine back to kidney
-  cl_liver            <- scenario$cl_liver[k]         # L/h
-  Km                  <- scenario$Km[k]               # mol/L
-  Vmax                <- scenario$Vmax[k]           # mol/min
-  cl_total            <- scenario$cl_total[k]       # L/h/kg
+  cl_liver            <- scenario$cl_liver[k]
+  Km                  <- scenario$Km[k]
+  Vmax                <- scenario$Vmax[k]           # 
+  cl_total            <- scenario$cl_total[k]
   ####
   MW                  <- scenario$MW[k]         # Molecular weight g/mol
-  ####
   #partition coefficients
   PC_adipose  <- scenario$pc_adipose[k]                # partition coefficient adipose:blood
   PC_bone     <- scenario$pc_bone[k]                  # partition coefficient bone:blood
@@ -159,8 +160,8 @@ for (k in 1:nrow(scenario)) {
   PC_other    <- scenario$pc_other[k]                  # partition coefficient mammary gland:blood  and reprod:blood
   
   # Options
-  Metabolism     <- scenario$Metabolism[k]                # Metabolism == 0 -> cl_liver L/h, Metabolism == 1 -> Michaelis menten
-  Clearance      <- scenario$Clearance[k]                # Clearance == 0 -> use intrinsic hepatic clearance + renal clearance, Clearance == 1 -> Total clearance L/h
+  Metabolism  <- scenario$Metabolism[k]                # Metabolism == 0 -> cl_liver L/h, Metabolism == 1 -> Michaelis menten
+  Clearance   <- scenario$Clearance[k]                # Clearance == 0 -> use intrinsic hepatic clearance + renal clearance, Clearance == 1 -> Total clearance L/h
   Inflammation   <- scenario$Inflammation[k]                # Not implemented yet
   
   ###### Population of animals ===================
@@ -215,35 +216,82 @@ for (k in 1:nrow(scenario)) {
   ### Important: ===========================================
   # if Qproduct > 0, the pc_other must be > 0
 
-  # Variation of physiological parameters ===================
-  set.seed(10) # Reproducibility
+  ############### GLOBAL SENSITIVITY ANALYSIS #############################
+  #### Parameters to be varied
+  # Don't vary tissue specific flows since they are dependent on QCARD, and already fixed through the imported population
+  # Qurine, Qbile, Qproduct are not dependent on Qcard
+  # Other parameters can be added as desired
   
-  GSD1    <- exp(sqrt(log(((0.3)^2)+1))) # 30% variability
-  # GSD3  <- exp(sqrt(log(((0.3)^2)+1))) # different variabilities as required
+  pars_gsa <- cbind(                   
+    KA = KA ,                    # absorption rate from lumen into portal vein (h-1) 
+    fup = fup ,                  # fraction unbound in plasma
+    cl_liver = cl_liver ,            # clearance (L/h)
+    cl_renal = cl_renal ,            # GFR (L/h)
+    Kresorp = Kresorp,
+    Qurine = Qurine ,            # L/h
+    Qbile = Qbile,
+    Qproduct = Qproduct                        # L/h milk/egg
+  )
   
-  cl_liver_var  <- rlnorm(nrow(physiological_data),log(cl_liver),log(GSD1))
-  cl_liver      <- cl_liver_var
   
-  ka_var        <- rlnorm(nrow(physiological_data),log(KA),log(GSD1))
-  KA            <- ka_var
-  
-  Kresorp_var   <- rlnorm(nrow(physiological_data),log(Kresorp),log(GSD1))
-  Kresorp       <- Kresorp_var
+  #### Sobol matrices
+  columnnames <- c(colnames(pars_gsa))
 
-  ####
+  #We should check the values of parameters that have an upper bound
+  #e.g. fractional gut absorption, fraction unbound
+  # plusminus 10%
+  Mean<-pars_gsa
+  Lower<-Mean-0.1*Mean
+  Upper <- Mean + 0.1*Mean
   
+  #create data frames for population
+  
+  n_sim<- 1000 #number of iterations
+  
+  
+  X1 <- matrix(NA,n_sim, length(columnnames))
+  # Add column names for every variable
+  colnames(X1) <- c(paste(columnnames))
+  X1 <- as.data.frame(X1)
+  
+  X2 <- matrix(NA,n_sim, length(columnnames))
+  # Add column names for every variable
+  colnames(X2) <- c(paste(columnnames))
+  X2 <- as.data.frame(X2)
+  
+  
+  
+  for(i in 1:length(columnnames)){
+    set.seed(10) # Reproducibility
+    
+    X1[,i] <- runif(n_sim, min = Lower[,i], max = Upper[,i])
+    
+    X2[,i] <- runif(n_sim, min = Lower[,i], max = Upper[,i])
+    
+  }
+  
+  
+  #Sobol design
+  nboot = 1000
+  sa <- soboljansen(model = NULL, X1, X2, nboot, conf = 0.95)
+  # nrows sa$X = n_sim*(number of par + 2)
+  params.SA <- sa$X
+  params.SA2 <- sa$X
+  
+  #################################################################
   ############ PBK Simulation ================================
   ####  Input into PBK
+  #### All parameters with 'params.SA' are varied by GSA
   params.all <- cbind(FA = FA ,                    # fractional absorption from gut
-                      KA = KA ,                    # absorption rate from lumen into portal vein (h-1)
+                      KA = params.SA$KA ,                    # absorption rate from lumen into portal vein (h-1)
                       BP = BP ,                    # blood:plasma ratio
-                      fup = fup ,                  # fraction unbound in plasma
-                      cl_liver = cl_liver,            # clearance (L/h)
+                      fup = params.SA$fup ,                  # fraction unbound in plasma
+                      cl_liver = params.SA$cl_liver,            # clearance (L/h)
                       Km = Km,
                       Vmax = Vmax,
-                      cl_renal = cl_renal ,            # GFR (L/h/kg)
+                      cl_renal = params.SA$cl_renal ,            # GFR (L/h/kg)
                       cl_total = cl_total,         # systemic clearance L/h/kg 
-                      Kresorp = Kresorp,             # tubular resorption
+                      Kresorp = params.SA$Kresorp,             # tubular resorption
                       BW = BW ,                    # body weight (kg)
                       QCARD = QCARD  ,             # cardiac output (L/h)
                       QGUT = QGUT ,                # L/h
@@ -267,9 +315,9 @@ for (k in 1:nrow(scenario)) {
                       QOTHER = QOTHER ,            # L/h
                       VOTHER = VOTHER  ,           # L
                       VBLOOD = VBLOOD ,            # L
-                      Qproduct = Qproduct ,              # L/h
-                      Qurine = Qurine ,            # L/h
-                      Qbile = Qbile,
+                      Qproduct = params.SA$Qproduct ,              # L/h
+                      Qurine = params.SA$Qurine ,            # L/h
+                      Qbile = params.SA$Qbile,
                       PC_liver = PC_liver   ,      # partition coefficient liver:blood
                       PC_kidney = PC_kidney   ,    # partition coefficient kidney:blood
                       PC_adipose = PC_adipose   ,  # partition coefficient adipose:blood
@@ -281,11 +329,13 @@ for (k in 1:nrow(scenario)) {
                       PC_muscle = PC_muscle,       # partition coefficient muscle:blood
                       PC_other = PC_other,         # partition coefficient mammary/reproductive organ :blood
                       time.step = time.step,       # for Vurine, Vproduct
-                      Metabolism = Metabolism,     # 0 or 1
-                      Clearance = Clearance,       # 0 or 1
-                      Inflammation = Inflammation, # 0 or 1
-                      MW = MW                      
+                      Metabolism = Metabolism,     # 
+                      Clearance = Clearance,
+                      Inflammation = Inflammation, 
+                      MW = MW                
   )
+  
+  
   
   #### Inital amounts
   inits <- c(
@@ -324,6 +374,7 @@ for (k in 1:nrow(scenario)) {
     
   }else{ #oral
     ev <- eventTable(amount.units = amount.units, time.units = time.units) %>%
+      # et(dose = scenario$Dose[k]*mean(params.all[,"BW_init"])*params.all[,"FA"], cmt = "ALUMEN", nbr.doses = nbr.doses) %>%
       et(dose = scenario$Dose[k]*mean(params.all[,"BW"])*params.all[,"FA"], cmt = "ALUMEN", nbr.doses = nbr.doses, dosing.interval = interval) %>%
       # Default dosing compartment in rxode is the by default the first listed compartment
       et(seq(from = time.start, to = time.end, by = time.step))
@@ -367,8 +418,9 @@ for (k in 1:nrow(scenario)) {
     C_product           = APRODUCT/Vproduct ;
     product_ex          = C_product*Qproduct ;
     
-    CV = ((QLIVER + QGUT)*CV_liver
-        + QADIPOSE*CV_adipose 
+    CV = (
+      QADIPOSE*CV_adipose 
+        + (QLIVER + QGUT)*CV_liver
         + QBONE*CV_bone
         + QBRAIN*CV_brain
         + QHEART*CV_heart
@@ -382,24 +434,25 @@ for (k in 1:nrow(scenario)) {
     CV_plasma_free     = CV_plasma * fup ; 
     CA                 = ABLOOD/VBLOOD ; 
     
+    cl_ren_BW          = cl_renal*BW 
     Vurine             = Qurine*time.step # volume per time step
     C_urine            = AURINE/Vurine ;
     
 
     ## Clearance == 0 -> use intrinsic hepatic clearance + renal clearance, Clearance == 1 -> Total clearance L/h
     if (Clearance == 0){
-      cl_sys         = 0
+      cl_sys           = 0
       ## Metabolism == 0 ->  cl_liver L/h
       ## Metabolism == 1 -> Michaelis-menten kinetics
       if (Metabolism == 0){
         met = cl_liver*C_liver*fup
       } else {
-        met = Vmax*MW*60*C_liver*fup/(Km*MW+C_liver*fup) # Michaelis menten
-                                                                  # [C_liver] = mass/L
-                                                                  # [Vmax*MW] = mol/min*mass/mol * min/min = 60*mass/h
-                                                                  # [Km*MW] = mol/L*mass/mol = mass/L
+        met = Vmax*MW/60*C_liver*fup/(Km*MW+C_liver*fup) # Michaelis menten
+        # [C_liver] = mass/L
+        # [Vmax*MW/60] = mol/min*mass/mol/60 = mass/min/60 = mass/h
+        # [Km*MW] = mol/L*mass/mol = mass/L
       } 
-      urine              = cl_renal*BW*CV_plasma_free ; # L/h/kg *kg * mass/L = mass/h
+      urine              = cl_ren_BW*CV_plasma_free ; # L/h * mass/L = mass/h
       ur_ex              = C_urine*Qurine ;
       urine_resorp       = Kresorp*C_urine # Kresorp L/h 
       
@@ -415,10 +468,11 @@ for (k in 1:nrow(scenario)) {
     
     bile               = Qbile*CV_liver # [Qbile] = L/h, [CV_liver] = mass/L -> [bile] = mass/h
 
+      
     # ODEs
-    d/dt(ALUMEN)      = - KA * ALUMEN + bile   ;
-    d/dt(ABSORB)      = KA * ALUMEN - bile  ; # For mass balance
-    d/dt(AGUT)        = QGUT * (CA - CV_gut) + KA * ALUMEN;
+    d/dt(ALUMEN)      = - KA * ALUMEN + bile  ;
+    d/dt(ABSORB)      = KA * ALUMEN - bile     ; # For mass balance
+    d/dt(AGUT)        = QGUT * (CA - CV_gut) + KA * ALUMEN ;
     d/dt(ALIVER)      = QLIVER*(CA-CV_liver) + QGUT*(CV_gut-CV_liver) - met - bile;
     d/dt(AMET)        = met ; # For mass balance
     d/dt(AADIPOSE)    = QADIPOSE*(CA-CV_adipose) ;
@@ -452,51 +506,56 @@ for (k in 1:nrow(scenario)) {
 
 #######################################
 #######################################
-#### Plot and save data
-selected<-"CV_plasma"  # select what to save/plot, see also:  names(pbk_results[[j]])
-####
 
-plot_list <- vector(mode='list', length=length(pbk_results))
-
-# Plot each scenario with the selected variable on the y-axis
 
 for(j in seq_along(pbk_results)){
+ 
+  #### Graphs sensitivity ####
+  # solve.pbk$vec_t=rep(seq(time.start,time.end,time.step),times=(nrow(params.SA2)))
+  solve.pbk.sa <- pbk_results[[k]][c("time","CV_plasma")]
   
-  name_scenario <- paste0(scenario$Species[j],"_",scenario$Substance[j],"_",scenario$Exposure[j],"_",scenario$Dose[j],"_",selected)
   
-  # Save median and quantiles of selected variable in .csv 
-  tab = pbk_results[[j]] %>%
-    dplyr::select(c(time, selected)) %>% 
-    dplyr::rename("variable" = selected) %>%
-    dplyr::group_by(time) %>% 
-    dplyr::summarise(P2.5  = round(quantile(variable, probs = 0.025),4),
-                     P50   = round(quantile(variable, probs = 0.5),4),
-                     P97.5 = round(quantile(variable, probs = 0.975),4)) %>%
-    dplyr::ungroup()
+  # Sobol analysis plot blood
+  # Set extraction time points
+  # Must be multiples of time step
+  # Starting time needs to be > 0
+  t_A <- seq(time.step,time.end,10*time.step)
   
-  # Saving if necessary
-  # write.csv(tab,paste0("..\\Results\\",scenario$Species[j],"\\",name_scenario,".csv",sep=","),row.names = FALSE)
+  par(mfrow=c(1,1), las=2, cex=0.7)
+  FOI          = TI          = TI.borninf           = TI.bornsup          = matrix(NA, nrow = length(columnnames), ncol = length(t_A))
+  rownames(FOI)= rownames(TI)= rownames(TI.borninf) = rownames(TI.bornsup)= columnnames
   
-  # 
-  ########## Comment this section out if want to save time
-  #### Plot selected variable over time
-  print("Plotting...")
   
-  plot_data <- tab
   
-  plot_res <-  ggplot()+
-    theme_classic() +
-    # geom_line(data = plot_data, aes(x=time/24, y=P2.5), linetype = "dashed")+
-    geom_line(data = plot_data, aes(x=time/24, y=P50), color = "red", size = 1.2)+
-    # geom_line(data = plot_data, aes(x=time/24, y=P97.5), linetype = "dashed") +
-    labs(y = selected,
-         x = "Time (d)")  +
-    theme(axis.text = element_text(size=22),
-          axis.title = element_text(size=24))  +
-    ggtitle(name_scenario)
   
-  print(plot_res)
-  # 
-  # Save if desired 
-  # saveRDS(plot_data, paste0("..\\Figures\\",scenario$Species[j],"\\",name_scenario,".rds"))
+  for(i in seq_along(t_A)){
+    print(i)
+    # Manipulates 'sa'
+    tell(x = sa, y = solve.pbk.sa[which(solve.pbk.sa[,"time"]==t_A[i]),][,2], nboot = nboot, conf = 0.95)
+    FOI[,i]       = sa$S[,1]    #First order indices
+    TI[,i]        = sa$T[,1]    #Total indices
+    TI.borninf[,i] = sa$T[,4]   #Lower CL total indices
+    TI.bornsup[,i] = sa$T[,5]   #Upper CL total indices
+    
+  }
+  
+  # First order indices as function of time steps
+  FOI<-FOI[order(FOI[,1], decreasing = T),]
+  FOI_plot_dat <- reshape::melt(as.matrix(FOI))
+  FOI_plot <- ggplot2::ggplot(FOI_plot_dat,aes(x=X2, y= value)) + ggplot2::geom_line(aes(colour = factor(X1)
+                                                                                         # , linetype = Pct, size = Pct
+  )) + ggplot2::theme(legend.position="none") +facet_wrap(~X1)  + ggtitle("FOI")
+  print(FOI_plot)
+  
+  
+  # Total indices as function of time steps
+  TI<-TI[order(TI[,1], decreasing = T),]
+  TI_plot_dat <- reshape::melt(as.matrix(TI))
+  
+  TI_plot <- ggplot2::ggplot(TI_plot_dat,aes(x=X2, y= value)) + ggplot2::geom_line(aes(colour = factor(X1)
+  )) +
+    facet_wrap(~X1) + ggplot2::theme(legend.position="none") + ggtitle("TI")
+  
+  print(TI_plot)
+  
 }
