@@ -1,5 +1,5 @@
 
-rm(list = ls()) # Clear workspace
+# rm(list = ls()) # Clear workspace
 #===================================================================
 # Generic model for TK Plate 2.0 
 ##### Growth curves of animal species are included ####
@@ -42,6 +42,7 @@ library('pracma') # 'Ceil' function
 # see 'input_substance_parameters_exposure.csv'
 # feel free to add additional scenarios in the .csv file, if data is available
 
+
 species<- c(
             'cattle_dairy'
             # 'goat'
@@ -69,8 +70,13 @@ dose <- c(
         # 0.0221
   )
 
-
-
+#### Auxiliary functions ####
+# Richards <- function(x, A, W0, kU, d) {A*(1+((W0/A)^(1-d) - 1)*exp(-kU*(x)/(d^(d/(1-d)))))^(1/(1-d))} # Richards
+# Gompertz <- function(x, A, W0, kU) {A*(W0/A)^exp(-exp(1)*kU*(x))} # Gompertz
+# COnvert to C
+# rxFun('Richards', c('x','A','W0','kU','d'),Richards)
+# rxFun('Gompertz', c('x','A','W0','kU'),Gompertz)
+#####
 
 
 # Inputs=====
@@ -295,9 +301,7 @@ for (k in 1:nrow(scenario)) {
   } else {
     d              <- growth_params_species$d
   }
-
   
-
   ##### IMPORTANT: IF ERROR HERE THEN CHECK THAT BW_study IS NOT EMPTY AND W0 < BW_study < A
   if(BW_study < W0 | BW_study > A) stop("Error: Adjust BW_study to be inbetween (default) values of W0 and A.")
   
@@ -426,50 +430,70 @@ for (k in 1:nrow(scenario)) {
   
   
   #### Model code
-  PBK <- RxODE({ 
+  PBK <- rxode2({ 
+
     #### GROWTH ####
     # Growth curve 
     # time needs to be in days for the growth curve to work, that is why time/24, as default [time] = h
     if(Growth){
       if(!Gompertz){
-              BW_growth =  A*(1+((W0/A)^(1-d) - 1)*exp(-kU*(time/24 + AGE/24)/(d^(d/(1-d)))))^(1/(1-d)) # Richards
+          BW_growth = A*(1+((W0/A)^(1-d) - 1)*exp(-kU*((time + AGE)/24)/(d^(d/(1-d)))))^(1/(1-d)) # Richards
         } else if(Gompertz) {
-              BW_growth =  A*(W0/A)^exp(-exp(1)*kU*(time/24 + AGE/24)) # Gompertz
+          BW_growth = A*(W0/A)^exp(-exp(1)*kU*(time/24 + AGE/24 ))
         }
     } else {
       BW_growth = BW_study
     }
     
-    
-    ##### Adjustments in fat tissue due to lactation #####
+    # ##### Adjustments in fat tissue due to lactation #####
     if(Species == 2 & Food_prod_tissue){                 # cattle_dairy
-      t1 = 2*365*24                   # First lactation
-      lact_cycle = 365*24        # Duration lactation cycle
-      
-      n_lacts = max(0,ceil((time + AGE - t1)/(lact_cycle))) # Number of completed lactation cycles up to time point 
-      
+      t1          = 2*365*24                    # First lactation
+      lact_dur    = 300*24                      # Duration lactation period
+      dry_dur     = 65*24                       # Duration dry period
+      lact_cycle  = lact_dur + dry_dur          # Lactation cycle = lactation period + dry period
+
+
+      n_lacts = max(0,ceil((time + AGE - t1)/(lact_cycle))) # Number of completed lactation cycles up to time point
+
       if (n_lacts == 0){
         VADIPOSE_growth = fVADIPOSE_init*BW_growth            # Growth as given by Richards/Gompertz curve
-        Qproduct = 0                                                # No milk flow before first lact
+        Qproduct = 0                                                # No milk production before first lact
       } else if (n_lacts > 0){
+        tn = t1 + (n_lacts - 1)*lact_cycle                                                 # Time end of previous lact cycle
         if(!Gompertz){
-            BW_at_first_lact =  A*(1+((W0/A)^(1-d) - 1)*exp(-kU*(t1/24)/(d^(d/(1-d)))))^(1/(1-d)) # Richards
-          } else if(Gompertz) {
-            BW_at_first_lact =  A*(W0/A)^exp(-exp(1)*kU*(t1/24)) # Gompertz
-        }        
-        tn = t1 + (n_lacts-1)*lact_cycle                                                 # End of previous lact cycle
-        delta_lact = -0.25*(lact_cycle)/24 + 0.00076*((lact_cycle)/24)^2                 # Difference in adipose tissue volumes over a lact cycle
-        growth_since_start_lact_cycle = -0.25*(time + AGE - tn)/24 + 0.00076*((time + AGE - tn)/24)^2
-        VADIPOSE_growth = BW_at_first_lact*fVADIPOSE_init + (n_lacts-1)*delta_lact + growth_since_start_lact_cycle
-        
-        # Adjustment to milk production dependent on time in current lact cycle
-        Qproduct = (25.7*((time + AGE - tn)/24)^0.195)*exp(0.003243*(time + AGE - tn)/24)/24# L/h
+          BW_lact_cycle_start =  A*(1+((W0/A)^(1-d) - 1)*exp(-kU*((tn)/24)/(d^(d/(1-d)))))^(1/(1-d))             # BW at the start of current lactation cycle
+          BW_lact_cycle_end   =  A*(1+((W0/A)^(1-d) - 1)*exp(-kU*((tn+lact_cycle)/24)/(d^(d/(1-d)))))^(1/(1-d))  # BW at the end of current lactation cycle
+        } else if (Gompertz){
+          # Gomp
+        }
+          
+        delta_lact = -0.25*(lact_dur)/24 + 0.00076*((lact_dur)/24)^2                     # Difference in adipose tissue volumes over lactation span
+
+        slope = (BW_lact_cycle_end*fVADIPOSE_init-BW_lact_cycle_start*fVADIPOSE_init-delta_lact)/(dry_dur)
+        time_in_cycle = time + AGE - tn
+        if(time + AGE - tn <= lact_dur){
+          growth_since_start_lact_cycle = -0.25*(time + AGE - tn)/24 + 0.00076*((time + AGE - tn)/24)^2
+        } else if(time + AGE - tn > lact_dur & time + AGE - tn  <= lact_cycle){
+          growth_since_start_lact_cycle = delta_lact + (time + AGE - tn - lact_dur)*slope
+        }
+        VADIPOSE_growth = BW_lact_cycle_start*fVADIPOSE_init + growth_since_start_lact_cycle
+
+        # Adjustment to milk production dependent on time in current lact
+        if(time + AGE - tn <= lact_dur){
+          Qproduct = (25.7*((time + AGE - tn)/24)^0.195)*exp(-0.003243*(time + AGE - tn)/24)/24# L/h
+        } else if (time + AGE - tn > lact_dur & time + AGE - tn  <= lact_cycle){
+          Qproduct = 0
+        }
       }
     } else if(Species == 2 & !Food_prod_tissue){
       VADIPOSE_growth = fVADIPOSE_init*BW_growth            # Growth as given by Richards/Gompertz curve
-      Qproduct = 0 
+      Qproduct = 0
     }
 
+
+
+    
+    
     # Special case dairy animals energy balance
     if (Species == 2) {
       VADIPOSE    = VADIPOSE_growth #cattle_dairy
@@ -630,7 +654,7 @@ for (k in 1:nrow(scenario)) {
 # #######################################
 # #######################################
 # #### Plot and save data
-selected<-"CV_plasma"  # select what to save/plot, see also:  names(pbk_results[[j]])
+selected<-"BW_growth"  # select what to save/plot, see also:  names(pbk_results[[j]])
 ####
 
 plot_list <- vector(mode='list', length=length(pbk_results))
@@ -666,7 +690,7 @@ for(j in seq_along(pbk_results)){
     # plot_res +
     theme_classic() +
     geom_line(data = plot_data, aes(x=time/24, y=P2.5), linetype = "dashed")+
-    geom_line(data = plot_data, aes(x=time/24, y=P50), color = "green", size = 1.2)+
+    geom_line(data = plot_data, aes(x=time/24, y=P50), color = "red", size = 1.2)+
     geom_line(data = plot_data, aes(x=time/24, y=P97.5), linetype = "dashed") +
     labs(y = selected,
          x = "Time (d)")  +
