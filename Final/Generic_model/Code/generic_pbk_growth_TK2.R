@@ -676,45 +676,166 @@ plot_list <- vector(mode='list', length=length(pbk_results))
 # Plot each scenario with the selected variable on the y-axis
 
 for(j in seq_along(pbk_results)){
-
+  print('New_scenario')
+  selected<-"C_product"
+  measurement_results <- read.xlsx(xlsxFile = "..\\Data\\TCDD_measurements.xlsx")
   name_scenario <- paste0(scenario$Species[j],"_",scenario$Substance[j],"_",scenario$Exposure[j],"_",scenario$Dose[j],"_",selected)
-
-  # Save median and quantiles of selected variable in .csv
+  
+  # Save median and quantiles of selected variable in .csv 
   tab = pbk_results[[j]] %>%
-    dplyr::select(c(time, selected)) %>%
+    dplyr::select(c(time, selected)) %>% 
     dplyr::rename("variable" = selected) %>%
-    dplyr::group_by(time) %>%
+    dplyr::group_by(time) %>% 
     dplyr::summarise(P2.5  = round(quantile(variable, probs = 0.025),4),
                      P50   = round(quantile(variable, probs = 0.5),4),
                      P97.5 = round(quantile(variable, probs = 0.975),4)) %>%
     dplyr::ungroup()
-
+  
   # Saving if necessary
   # write.csv(tab,paste0("..\\Results\\",scenario$Species[j],"\\",name_scenario,".csv",sep=","),row.names = FALSE)
-
   
+  # 
   ########## Comment this section out if want to save time
   #### Plot selected variable over time
   print("Plotting...")
-
+  
   plot_data <- tab
-
-  plot_res <-
+  plot_data$day <- plot_data$time/24
+  plot_res <-  
     ggplot()+
-    # plot_res +
     theme_classic() +
-    geom_line(data = plot_data, aes(x=time/24, y=P2.5), linetype = "dashed")+
-    geom_line(data = plot_data, aes(x=time/24, y=P50), color = "red", size = 1.2)+
-    geom_line(data = plot_data, aes(x=time/24, y=P97.5), linetype = "dashed") +
-    labs(y = selected,
+    # geom_line(data = plot_data, aes(x=time/24, y=P2.5), linetype = "dashed")+
+    geom_line(data = plot_data, aes(x=time/24, y=P50), color = "green", size = 1.2)+
+    # geom_line(data = plot_data, aes(x=time/24, y=P97.5), linetype = "dashed") +
+    labs(y = "Conc. in milk [ng/kg]",
          x = "Time (d)")  +
     theme(axis.text = element_text(size=22),
           axis.title = element_text(size=24))  +
-    ggtitle(name_scenario)
-
+    ggtitle("TCDD, 18.33 ng/d")# +
+  #scale_y_log10()
+  
+  sheet_names <- getSheetNames("..\\Data\\TCDD_measurements.xlsx")
+  for (l in sheet_names[1:1]){
+    measurement_results <- read.xlsx(xlsxFile = "..\\Data\\TCDD_measurements.xlsx", sheet = l)
+    measurement_results <- measurement_results[measurement_results$Day > 0, ]
+    plot_res <- plot_res + geom_point(data = measurement_results, aes(x=Day, y=Conc_milk), color = "red", size = 3)
+    
+    this_merged_df <- merge(plot_data, measurement_results, by.x = "day", by.y = "Day")
+    if (exists("all_milk_merged_df")) {
+      all_milk_merged_df <- rbind(all_milk_merged_df, this_merged_df)
+    }else{
+      all_milk_merged_df <- this_merged_df
+    }
+  }
+  all_milk_merged_df$fold_error <- all_milk_merged_df$P50  / all_milk_merged_df$Conc_milk 
+  #plot_res <- scale_y_log10()
+  print("milk")
+  print(quantile(all_milk_merged_df$fold_error, na.rm = TRUE, probs = c(0.05, 0.5, 0.95)))
+  write.xlsx(all_milk_merged_df, file = paste0(j,"_milk.xlsx"), sheetName = "Sheet1", asTable = TRUE)
   print(plot_res)
-  #
-  # Save if desired
-  # saveRDS(plot_data, paste0("..\\Figures\\",scenario$Species[j],"\\",name_scenario,".rds"))
-}
+  rm(all_milk_merged_df)
+  
+  selected<-"CV_plasma"#"BW_growth"#"CV_plasma"#"CV"
+  measurement_results <- read.xlsx(xlsxFile = "..\\Data\\TCDD_measurements_blood.xlsx")
+  name_scenario <- paste0(scenario$Species[j],"_",scenario$Substance[j],"_",scenario$Exposure[j],"_",scenario$Dose[j],"_",selected)
+  
+  # Save median and quantiles of selected variable in .csv 
+  tab = pbk_results[[j]] %>%
+    dplyr::select(c(time, selected)) %>% 
+    dplyr::rename("variable" = selected) %>%
+    dplyr::group_by(time) %>% 
+    dplyr::summarise(P2.5  = round(quantile(variable, probs = 0.025),4),
+                     P50   = round(quantile(variable, probs = 0.5),4),
+                     P97.5 = round(quantile(variable, probs = 0.975),4)) %>%
+    dplyr::ungroup()
+  
+  print("Plotting...")
+  
+  plot_data <- tab
+  
+  plot_res <-  
+    ggplot()+
+    theme_classic() +
+    # geom_line(data = plot_data, aes(x=time/24, y=P2.5), linetype = "dashed")+
+    geom_line(data = plot_data, aes(x=time/24, y=P50), color = "green", size = 1.2)+
+    # geom_line(data = plot_data, aes(x=time/24, y=P97.5), linetype = "dashed") +
+    labs(y = "Conc. in blood [ng/kg]",
+         x = "Time [d]")  +
+    theme(axis.text = element_text(size=22),
+          axis.title = element_text(size=24))  +
+    ggtitle("TCDD, 18.33 ng/d")# +
+  #scale_y_log10()
+  plot_data$day <- plot_data$time/24
+  sheet_names <- getSheetNames("..\\Data\\TCDD_measurements_blood.xlsx")
+  for (l in sheet_names[1:1]){
+    measurement_results <- read.xlsx(xlsxFile = "..\\Data\\TCDD_measurements_blood.xlsx", sheet = l)
+    measurement_results <- measurement_results[measurement_results$Day > 0, ]
+    plot_res <- plot_res + geom_point(data = measurement_results, aes(x=Day, y=Conc_Blood), color = "red", size = 3)
+    this_merged_df <- merge(plot_data, measurement_results, by.x = "day", by.y = "Day")
+    if (exists("all_plasma_merged_df")) {
+      all_plasma_merged_df <- rbind(all_plasma_merged_df, this_merged_df)
+    }else{
+      all_plasma_merged_df <- this_merged_df
+    }
+  }
+  #plot_res <- scale_y_log10()
+  print("blood")
+  all_plasma_merged_df$fold_error <-all_plasma_merged_df$P50 /  all_plasma_merged_df$Conc_Blood  
+  print(quantile(all_plasma_merged_df$fold_error, probs = c(0.05, 0.5, 0.95)))
+  write.xlsx(all_plasma_merged_df, file = paste0(j,"_plasma.xlsx"), sheetName = "Sheet1", asTable = TRUE)
+  print(plot_res)
+  rm(all_plasma_merged_df)
+  
+  for (selected in c("C_adipose", "C_muscle", "C_brain", "C_lung", "C_kidney", "C_liver", "C_heart")){  #
+    
+    measurement_results <- read.xlsx(xlsxFile = "..\\Data\\TCDD_measurements_blood.xlsx")
+    name_scenario <- paste0(scenario$Species[j],"_",scenario$Substance[j],"_",scenario$Exposure[j],"_",scenario$Dose[j],"_",selected)
+    
+    # Save median and quantiles of selected variable in .csv 
+    tab = pbk_results[[j]] %>%
+      dplyr::select(c(time, selected)) %>% 
+      dplyr::rename("variable" = selected) %>%
+      dplyr::group_by(time) %>% 
+      dplyr::summarise(P2.5  = round(quantile(variable, probs = 0.025),4),
+                       P50   = round(quantile(variable, probs = 0.5),4),
+                       P97.5 = round(quantile(variable, probs = 0.975),4)) %>%
+      dplyr::ungroup()
+    
+    print("Plotting...")
+    
+    plot_data <- tab
+    plot_data$day <- plot_data$time/24
+    
+    plot_res <-  
+      ggplot()+
+      theme_classic() +
+      # geom_line(data = plot_data, aes(x=time/24, y=P2.5), linetype = "dashed")+
+      geom_line(data = plot_data, aes(x=time/24, y=P50), color = "green", size = 1.2)+
+      # geom_line(data = plot_data, aes(x=time/24, y=P97.5), linetype = "dashed") +
+      labs(y = paste("Conc. in",substr(selected, 3,10), "(ng/kg)"),#substr(selected, 3)
+           x = "Time (d)")  +
+      theme(axis.text = element_text(size=22),
+            axis.title = element_text(size=24))  +
+      ggtitle("TCDD")# +
+    #scale_y_log10()
+    
+    measurement_results <- read.xlsx(xlsxFile = "..\\Data\\TCDD_measurements_tissue.xlsx", sheet = selected)
+    measurement_results <- measurement_results[measurement_results$Day > 0, ]
+    #plot_res <- plot_res + geom_point(data = measurement_results, aes(x=Day, y=Conc), color = "red", size = 3)
+    print(plot_res)
+    
+    merged_df <- merge(plot_data, measurement_results, by.x = "day", by.y = "Day")
+    merged_df$fold_error <- merged_df$P50 /  merged_df$Conc
+    
+    print(selected)
+    if (length(merged_df$fold_error) >4){
+      print(quantile(merged_df$fold_error, probs = c(0.05, 0.5, 0.95)))
+      
+    }else{
+      print(merged_df$fold_error)
+    }
+    write.xlsx(merged_df, file = paste0(j,selected,".xlsx"), sheetName = "Sheet1", asTable = TRUE)
+    print(sapply(plot_data, max, na.rm = TRUE))
  
+  }
+}
