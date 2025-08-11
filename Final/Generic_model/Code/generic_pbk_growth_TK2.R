@@ -55,7 +55,8 @@ species<- c(
 
 substances<-c(
               # 'pfos'
-              'anagyrine'
+              'anagyrine',
+              "TCDD"
               )
 
 exposure<-c(
@@ -66,8 +67,9 @@ exposure<-c(
 # Dose 
 dose <- c(
         # 0.098,
-        0.02
-        # 0.0221
+        #0.02
+        # 0.0221,
+        0.03055
   )
 
 #### Auxiliary functions ####
@@ -160,6 +162,7 @@ for (k in 1:nrow(scenario)) {
   ###### Population of animals ===================
   # Load dataset physiology
   physiological_data <- read.xlsx(xlsxFile = "..\\Data\\phys_params_species.xlsx", sheet = scenario$Species[k])
+  physiological_data <- data.frame(as.list(colMeans(physiological_data)))
   
   # Add mammary/Food_prod parameters for species without such and set to zero
   if(!('other.mass' %in% names(physiological_data))) physiological_data$other.mass <- rep(0, times = nrow(physiological_data))
@@ -423,9 +426,20 @@ for (k in 1:nrow(scenario)) {
       et(seq(from = time.start, to = time.end, by = time.step))
   } else { #oral
     ev <- eventTable(amount.units = amount.units, time.units = time.units) %>%
-      et(dose = scenario$Dose[k]*mean(params.all[,"BW_study"]), cmt = "ALUMEN", nbr.doses = nbr.doses, dosing.interval = interval) %>%
+      #et(dose = scenario$Dose[k]*mean(params.all[,"BW_init"])*params.all[,"FA"], cmt = "ALUMEN", nbr.doses = nbr.doses, dosing.interval = interval) %>%
       # Default dosing compartment in rxode is the by default the first listed compartment
+      
       et(seq(from = time.start, to = time.end, by = time.step))
+    phase_length =c(28, 148, 28, 95)
+    doses = c(17, 0, 18.33, 0)
+    current_time = 0
+    for (i in 1:4){
+      for (j in 1:phase_length[i]){
+        current_time <- current_time + 1
+        ev <- ev %>%
+          et(time = current_time*24, dose = doses[i], cmt = "ALUMEN")
+      }
+    }
   } 
   
   
@@ -562,7 +576,7 @@ for (k in 1:nrow(scenario)) {
     C_other             = AOTHER/VOTHER ;
     CV_other            = C_other/PC_other*BP ;
     
-    product             = Qproduct*C_other*fup ;
+    product             = Qproduct*C_other; #*fup ;
     Vproduct            = Qproduct*time.step  # volume per time step
     C_product           = APRODUCT/Vproduct ;
     product_ex          = C_product*Qproduct ;
@@ -654,7 +668,7 @@ for (k in 1:nrow(scenario)) {
 # #######################################
 # #######################################
 # #### Plot and save data
-selected<-"BW_growth"  # select what to save/plot, see also:  names(pbk_results[[j]])
+selected<-"C_product" #"BW_growth"  # select what to save/plot, see also:  names(pbk_results[[j]])
 ####
 
 plot_list <- vector(mode='list', length=length(pbk_results))
